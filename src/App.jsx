@@ -10,17 +10,29 @@ export default function App() {
   const [active, setActive] = useState(null); // path
   const [clip, setClip] = useState(null); // {node, cut}
   const [msg, setMsg] = useState("");
-  const [installEvt, setInstallEvt] = useState(null);
+  const [installEvt, setInstallEvt] = useState(() => window.__deferredInstallPrompt || null);
+  const [isStandalone, setIsStandalone] = useState(() =>
+    window.matchMedia("(display-mode: standalone)").matches
+  );
   const supported = "showDirectoryPicker" in window;
 
   useEffect(() => {
-    const h = (e) => { e.preventDefault(); setInstallEvt(e); };
-    const done = () => setInstallEvt(null);
-    window.addEventListener("beforeinstallprompt", h);
+    const syncPrompt = () => setInstallEvt(window.__deferredInstallPrompt || null);
+    const done = () => {
+      window.__deferredInstallPrompt = null;
+      setInstallEvt(null);
+      setIsStandalone(true);
+    };
+    const mq = window.matchMedia("(display-mode: standalone)");
+    const onMq = (e) => setIsStandalone(e.matches);
+
+    window.addEventListener("vcode-install-available", syncPrompt);
     window.addEventListener("appinstalled", done);
+    mq.addEventListener("change", onMq);
     return () => {
-      window.removeEventListener("beforeinstallprompt", h);
+      window.removeEventListener("vcode-install-available", syncPrompt);
       window.removeEventListener("appinstalled", done);
+      mq.removeEventListener("change", onMq);
     };
   }, []);
 
@@ -136,8 +148,10 @@ export default function App() {
   };
 
   const install = async () => {
-    installEvt.prompt();
+    if (!installEvt) return;
+    await installEvt.prompt();
     await installEvt.userChoice;
+    window.__deferredInstallPrompt = null;
     setInstallEvt(null);
   };
 
@@ -162,7 +176,9 @@ export default function App() {
     <div className="app">
       <header>
         <b>Vishal Code Editor</b>
-        {installEvt && <button className="install" onClick={install}>⬇ Install on Desktop</button>}
+        {!isStandalone && installEvt && (
+          <button className="install" onClick={install}>⬇ Install on Desktop</button>
+        )}
       </header>
       {!supported && <div className="warn">Ye browser File System API support nahi karta. Chrome ya Edge use karo.</div>}
       {msg && <div className="warn">{msg}</div>}
